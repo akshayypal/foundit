@@ -1,208 +1,205 @@
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo } from 'react';
+import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
+import MarkerClusterGroup from 'react-leaflet-cluster';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 
-/**
- * Map component — renders a static map preview with markers
- * Uses an embedded placeholder since Google Maps API key isn't configured yet.
- * When API key is added, swap to the Google Maps JS API.
- */
-export default function MapView({ posts = [], userLocation, height = '100%', onMarkerClick }) {
-  const mapRef = useRef(null);
-  const navigate = useNavigate();
+/* ---- Custom Marker Icons ---- */
+function createIcon(color, glow = false) {
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="42" viewBox="0 0 32 42">
+      <defs>
+        <filter id="shadow" x="-20%" y="-10%" width="140%" height="130%">
+          <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="${color}" flood-opacity="0.4"/>
+        </filter>
+      </defs>
+      <path d="M16 0C7.16 0 0 7.16 0 16c0 12 16 26 16 26s16-14 16-26C32 7.16 24.84 0 16 0z" fill="${color}" filter="url(#shadow)"/>
+      <circle cx="16" cy="15" r="6" fill="white" opacity="0.9"/>
+    </svg>
+  `;
+  return L.divIcon({
+    html: svg,
+    className: 'leaflet-custom-marker',
+    iconSize: [32, 42],
+    iconAnchor: [16, 42],
+    popupAnchor: [0, -42]
+  });
+}
 
-  const handleMarkerClick = (post) => {
-    if (onMarkerClick) {
-      onMarkerClick(post);
-    } else {
-      navigate(`/item/${post.id}`);
+const lostIcon = createIcon('#9B3F00');
+const foundIcon = createIcon('#005BB0');
+const matchedIcon = createIcon('#00675C');
+const userIcon = L.divIcon({
+  html: `
+    <div style="position: relative;">
+      <div class="user-pulse"></div>
+      <svg xmlns="http://www.w3.org/2000/svg" width="32" height="42" viewBox="0 0 32 42" style="position: relative; z-index: 2;">
+        <defs>
+          <filter id="shadow-user" x="-20%" y="-10%" width="140%" height="130%">
+            <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#62A1FE" flood-opacity="0.4"/>
+          </filter>
+        </defs>
+        <path d="M16 0C7.16 0 0 7.16 0 16c0 12 16 26 16 26s16-14 16-26C32 7.16 24.84 0 16 0z" fill="#62A1FE" filter="url(#shadow-user)"/>
+        <circle cx="16" cy="15" r="6" fill="white" opacity="0.9"/>
+      </svg>
+    </div>
+  `,
+  className: 'leaflet-custom-marker',
+  iconSize: [32, 42],
+  iconAnchor: [16, 42],
+  popupAnchor: [0, -42]
+});
+
+/* ---- Map Center Updater ---- */
+function MapUpdater({ center, zoom }) {
+  const map = useMap();
+  useEffect(() => {
+    if (center) {
+      map.setView(center, zoom || map.getZoom(), { animate: true });
     }
-  };
+  }, [center, zoom, map]);
+  return null;
+}
+
+/* ---- Main MapView Component ---- */
+export default function MapView({
+  posts = [],
+  center = [12.9716, 77.5946],
+  zoom = 13,
+  onMarkerClick,
+  selectedId = null,
+  showUserLocation = true,
+  userLocation = null,
+  height = '100%',
+  style = {}
+}) {
+  const markers = useMemo(() => {
+    return posts
+      .filter(p => p.location?.lat && p.location?.lng)
+      .map(post => ({
+        id: post.id,
+        position: [post.location.lat, post.location.lng],
+        icon: post.status === 'resolved' ? matchedIcon : post.type === 'lost' ? lostIcon : foundIcon,
+        post
+      }));
+  }, [posts]);
 
   return (
-    <div
-      ref={mapRef}
-      className="map-container"
-      style={{
-        width: '100%',
-        height,
-        background: 'linear-gradient(135deg, var(--surface-container) 0%, var(--surface-container-high) 100%)',
-        borderRadius: 'var(--radius-md)',
-        position: 'relative',
-        overflow: 'hidden'
-      }}
-    >
-      {/* Map Grid Background */}
-      <div style={{
-        position: 'absolute',
-        inset: 0,
-        backgroundImage: `
-          linear-gradient(rgba(159, 172, 215, 0.15) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(159, 172, 215, 0.15) 1px, transparent 1px)
-        `,
-        backgroundSize: '40px 40px'
-      }} />
+    <div style={{ height, width: '100%', borderRadius: 'var(--radius-md)', overflow: 'hidden', ...style }}>
+      <MapContainer
+        center={center}
+        zoom={zoom}
+        style={{ height: '100%', width: '100%' }}
+        zoomControl={false}
+        attributionControl={false}
+      >
+        {/* Map Tiles — CartoDB Voyager (clean, modern look) */}
+        <TileLayer
+          url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        />
 
-      {/* Roads */}
-      <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice">
-        <path d="M0,200 Q100,180 200,200 Q300,220 400,200" stroke="rgba(159,172,215,0.3)" strokeWidth="6" fill="none" />
-        <path d="M200,0 Q180,100 200,200 Q220,300 200,400" stroke="rgba(159,172,215,0.3)" strokeWidth="6" fill="none" />
-        <path d="M50,100 Q150,120 250,80 Q350,60 400,100" stroke="rgba(159,172,215,0.2)" strokeWidth="3" fill="none" />
-        <path d="M0,320 Q100,300 200,340 Q300,360 400,320" stroke="rgba(159,172,215,0.2)" strokeWidth="3" fill="none" />
-      </svg>
+        <MapUpdater center={center} zoom={zoom} />
 
-      {/* User Location Dot */}
-      {userLocation && (
-        <div style={{
-          position: 'absolute',
-          top: '50%',
-          left: '50%',
-          transform: 'translate(-50%, -50%)',
-          zIndex: 5
-        }}>
-          <div style={{
-            width: 16,
-            height: 16,
-            borderRadius: '50%',
-            background: 'var(--primary)',
-            border: '3px solid white',
-            boxShadow: 'var(--shadow-md)',
-            animation: 'statusHalo 2s ease-in-out infinite'
-          }} />
-        </div>
-      )}
-
-      {/* Post Markers */}
-      {posts.map((post, i) => {
-        // Simple scatter for demo positions
-        const angle = (i / posts.length) * Math.PI * 2;
-        const radius = 60 + (i * 25) % 120;
-        const x = 50 + Math.cos(angle) * (radius / 4);
-        const y = 50 + Math.sin(angle) * (radius / 4);
-
-        return (
-          <button
-            key={post.id}
-            onClick={() => handleMarkerClick(post)}
-            style={{
-              position: 'absolute',
-              left: `${x}%`,
-              top: `${y}%`,
-              transform: 'translate(-50%, -100%)',
-              zIndex: 10,
-              animation: `pinDrop 400ms ease forwards`,
-              animationDelay: `${i * 80}ms`,
-              opacity: 0,
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              padding: 0
-            }}
-            id={`map-marker-${post.id}`}
+        {/* User Location Marker */}
+        {showUserLocation && userLocation && (
+          <Marker
+            position={[userLocation.lat, userLocation.lng]}
+            icon={userIcon}
           >
-            <div style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center'
-            }}>
-              <div style={{
-                width: 36,
-                height: 36,
-                borderRadius: '50% 50% 50% 0',
-                transform: 'rotate(-45deg)',
-                background: post.type === 'lost'
-                  ? 'linear-gradient(135deg, var(--secondary), var(--secondary-dim))'
-                  : 'linear-gradient(135deg, var(--primary), var(--primary-container))',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: 'var(--shadow-md)'
-              }}>
-                <span
-                  className="material-symbols-rounded icon-filled"
-                  style={{
-                    transform: 'rotate(45deg)',
-                    fontSize: 18,
-                    color: 'white'
-                  }}
-                >
-                  {post.type === 'lost' ? 'search' : 'check_circle'}
-                </span>
+            <Popup>
+              <div style={{ textAlign: 'center', fontFamily: 'var(--font-family)', padding: '4px' }}>
+                <strong>📍 You are here</strong>
               </div>
-            </div>
-          </button>
-        );
-      })}
+            </Popup>
+          </Marker>
+        )}
 
-      {/* Map Controls Overlay */}
-      <div style={{
-        position: 'absolute',
-        bottom: 'var(--space-md)',
-        right: 'var(--space-md)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'var(--space-sm)',
-        zIndex: 20
-      }}>
-        <button className="glass" style={{
-          width: 40,
-          height: 40,
-          borderRadius: 'var(--radius-sm)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          boxShadow: 'var(--shadow-sm)',
-          color: 'var(--on-surface)'
-        }}>
-          <span className="material-symbols-rounded icon-sm">add</span>
-        </button>
-        <button className="glass" style={{
-          width: 40,
-          height: 40,
-          borderRadius: 'var(--radius-sm)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          boxShadow: 'var(--shadow-sm)',
-          color: 'var(--on-surface)'
-        }}>
-          <span className="material-symbols-rounded icon-sm">remove</span>
-        </button>
-        <button className="glass" style={{
-          width: 40,
-          height: 40,
-          borderRadius: 'var(--radius-sm)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          boxShadow: 'var(--shadow-sm)',
-          color: 'var(--primary)'
-        }}>
-          <span className="material-symbols-rounded icon-sm">my_location</span>
-        </button>
-      </div>
+        {/* Post Markers */}
+        <MarkerClusterGroup
+          chunkedLoading
+          maxClusterRadius={50}
+          showCoverageOnHover={false}
+          spiderfyOnMaxZoom={true}
+        >
+          {markers.map(({ id, position, icon, post }) => (
+            <Marker
+              key={id}
+              position={position}
+              icon={icon}
+              eventHandlers={{
+                click: () => onMarkerClick?.(post)
+              }}
+            >
+              <Popup>
+                <div style={{
+                  fontFamily: 'var(--font-family)',
+                  maxWidth: 220,
+                  padding: '4px'
+                }}>
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    marginBottom: '6px'
+                  }}>
+                    <span style={{
+                      padding: '2px 8px',
+                      borderRadius: '999px',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.05em',
+                      background: post.type === 'lost' ? '#FFC5AA' : 'rgba(98, 161, 254, 0.2)',
+                      color: post.type === 'lost' ? '#9B3F00' : '#005BB0'
+                    }}>
+                      {post.type}
+                    </span>
+                  </div>
+                  <p style={{ fontWeight: 600, fontSize: '14px', margin: '0 0 4px', lineHeight: 1.3 }}>
+                    {post.title}
+                  </p>
+                  <p style={{ fontSize: '12px', color: '#4E5A81', margin: 0 }}>
+                    {post.location?.address || 'Unknown location'}
+                  </p>
+                </div>
+              </Popup>
+            </Marker>
+          ))}
+        </MarkerClusterGroup>
+      </MapContainer>
 
-      {/* Legend */}
-      <div className="glass" style={{
-        position: 'absolute',
-        top: 'var(--space-md)',
-        left: 'var(--space-md)',
-        padding: '8px 12px',
-        borderRadius: 'var(--radius-full)',
-        display: 'flex',
-        gap: 'var(--space-md)',
-        fontSize: 'var(--text-label-sm)',
-        zIndex: 20,
-        boxShadow: 'var(--shadow-sm)'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-          <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--secondary)' }} />
-          <span style={{ color: 'var(--on-surface-variant)', letterSpacing: '0.05em', textTransform: 'none', fontWeight: 500 }}>Lost</span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-          <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--primary)' }} />
-          <span style={{ color: 'var(--on-surface-variant)', letterSpacing: '0.05em', textTransform: 'none', fontWeight: 500 }}>Found</span>
-        </div>
-      </div>
+      {/* Custom CSS for markers */}
+      <style>{`
+        .leaflet-custom-marker {
+          background: none !important;
+          border: none !important;
+        }
+        .leaflet-popup-content-wrapper {
+          border-radius: 12px !important;
+          box-shadow: 0 4px 24px rgba(32, 45, 81, 0.12) !important;
+          padding: 0 !important;
+        }
+        .leaflet-popup-content {
+          margin: 12px 14px !important;
+        }
+        .leaflet-popup-tip {
+          box-shadow: 0 4px 24px rgba(32, 45, 81, 0.08) !important;
+        }
+        .leaflet-control-zoom {
+          border: none !important;
+          border-radius: 12px !important;
+          box-shadow: 0 2px 12px rgba(32, 45, 81, 0.1) !important;
+        }
+        .leaflet-control-zoom a {
+          border-radius: 8px !important;
+          width: 36px !important;
+          height: 36px !important;
+          line-height: 36px !important;
+          font-size: 18px !important;
+          border: none !important;
+        }
+      `}</style>
     </div>
   );
 }

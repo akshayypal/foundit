@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "github": {
+      "serverUrl": "https://api.githubcopilot.com/mcp/"
+    },
+    "linear": {
+      "serverUrl": "https://mcp.linear.app/sse",
+      "headers": {
+        "Authorization": "Bearer ${env:LINEAR_API_KEY}"
+      }
+    }
+  }
+}

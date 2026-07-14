@@ -19,8 +19,8 @@ export default function ChatBubble({ message, isSent }) {
       <div className="chat-bubble-time">
         {formatTime(message.createdAt)}
         {isSent && (
-          <span className="material-symbols-rounded" style={{ fontSize: 14, marginLeft: 4 }}>
-            {message.readAt ? 'done_all' : 'done'}
+          <span className={`msg-ticks ${message.readAt ? 'read' : ''}`}>
+            {message.readAt ? '✓✓' : '✓'}
           </span>
         )}
       </div>

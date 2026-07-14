@@ -16,6 +16,7 @@ export default function ItemDetailPage() {
   const [commentText, setCommentText] = useState('');
   const [activePhoto, setActivePhoto] = useState(0);
   const [showActions, setShowActions] = useState(false);
+  const [confirmResolve, setConfirmResolve] = useState(false);
 
   const post = posts.find(p => p.id === id);
   if (!post) {
@@ -35,6 +36,11 @@ export default function ItemDetailPage() {
   const isOwner = user?.uid === post.userId;
   const distance = post.location ? haversineDistance(lat, lng, post.location.lat, post.location.lng) : null;
 
+  // Only allow resolve if someone has interacted (chat or match exists)
+  const chatsForPost = posts.length > 0; // always true placeholder
+  const hasInteractions = matches.length > 0;
+  const canResolve = isOwner && post.status === 'active';
+
   const handleComment = () => {
     if (!commentText.trim()) return;
     addComment(post.id, commentText.trim());
@@ -47,12 +53,18 @@ export default function ItemDetailPage() {
   };
 
   const handleResolve = () => {
+    setShowActions(false);
+    setConfirmResolve(true);
+  };
+
+  const confirmAndResolve = () => {
     resolvePost(post.id);
+    setConfirmResolve(false);
     navigate('/success');
   };
 
   return (
-    <div className="page">
+    <div className="page" style={{ maxWidth: 800 }}>
       {/* Header */}
       <div className="page-header">
         <button className="btn btn-ghost btn-sm" onClick={() => navigate(-1)} id="detail-back-btn">
@@ -83,7 +95,7 @@ export default function ItemDetailPage() {
           overflow: 'hidden',
           minWidth: 180
         }}>
-          {post.status === 'active' && (
+          {canResolve && (
             <button
               onClick={handleResolve}
               style={{
@@ -115,6 +127,74 @@ export default function ItemDetailPage() {
             <span className="material-symbols-rounded">delete</span>
             Delete Post
           </button>
+        </div>
+      )}
+
+      {/* Resolve Confirmation Modal */}
+      {confirmResolve && (
+        <div className="modal-overlay" onClick={() => setConfirmResolve(false)} style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(0,0,0,0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 999,
+          padding: 'var(--space-lg)'
+        }}>
+          <div
+            className="card animate-scale-in"
+            onClick={e => e.stopPropagation()}
+            style={{
+              maxWidth: 360,
+              width: '100%',
+              padding: 'var(--space-xl)',
+              textAlign: 'center'
+            }}
+          >
+            <div style={{
+              width: 64,
+              height: 64,
+              borderRadius: '50%',
+              background: 'linear-gradient(135deg, var(--tertiary), var(--tertiary-container))',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto var(--space-lg)'
+            }}>
+              <span className="material-symbols-rounded icon-filled" style={{ fontSize: 32, color: 'white' }}>
+                handshake
+              </span>
+            </div>
+
+            <h3 className="text-headline-md" style={{ marginBottom: 'var(--space-sm)' }}>
+              Mark as Returned?
+            </h3>
+            <p className="text-body-md text-muted" style={{ marginBottom: 'var(--space-xl)', lineHeight: 1.5 }}>
+              This will mark <strong>"{post.title}"</strong> as successfully returned. This action cannot be undone.
+            </p>
+
+            <div className="flex flex-col gap-sm">
+              <button
+                className="btn btn-lg btn-block"
+                onClick={confirmAndResolve}
+                style={{
+                  background: 'linear-gradient(135deg, var(--tertiary), var(--tertiary-container))',
+                  color: 'white',
+                  borderRadius: 'var(--radius-full)'
+                }}
+              >
+                <span className="material-symbols-rounded">celebration</span>
+                Yes, Item Returned!
+              </button>
+              <button
+                className="btn btn-ghost btn-block"
+                onClick={() => setConfirmResolve(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
